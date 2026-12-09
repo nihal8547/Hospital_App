@@ -6,6 +6,8 @@ import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { PatientsModule } from './patients/patients.module.js';
 import { MedicinesModule } from './medicines/medicines.module.js';
+import { HomeModule } from './home/home.module.js';
+import { IntegrationsModule } from './integrations/integrations.module.js';
 import { InboxModule } from './inbox/inbox.module.js';
 import { PaymentsModule } from './payments/payments.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
@@ -15,7 +17,11 @@ import { StaffModule } from './staff/staff.module.js';
 
 @Module({
   imports: [
-    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }]),
+    ThrottlerModule.forRoot({
+      throttlers: [{ ttl: 60_000, limit: 120 }],
+      // The e2e suite logs in dozens of times from one address.
+      skipIf: () => process.env['NODE_ENV'] === 'test',
+    }),
     PrismaModule,
     AuditModule,
     AuthModule,
@@ -26,6 +32,8 @@ import { StaffModule } from './staff/staff.module.js';
     ResultsModule,
     MedicinesModule,
     StaffModule,
+    HomeModule,
+    IntegrationsModule,
   ],
   controllers: [AppController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
