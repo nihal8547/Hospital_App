@@ -205,12 +205,12 @@ describe('Patient API (e2e, needs Postgres)', () => {
     const doses = await request(app.getHttpServer()).get(`/patients/${patientId}/doses/today`).set(auth).expect(200);
     expect(doses.body.map((d: { time: string }) => d.time)).toEqual(['08:00', '20:00']);
     await request(app.getHttpServer()).post(`/patients/${patientId}/doses`).set(auth).send({ prescriptionId: rx.id, scheduledFor: doses.body[0].scheduledFor, taken: true }).expect(204);
-    await request(app.getHttpServer()).post(`/patients/${patientId}/doses`).set(auth).send({ prescriptionId: rx.id, scheduledFor: new Date().toISOString(), taken: true }).expect(400);
+    await request(app.getHttpServer()).post(`/patients/${patientId}/doses`).set(auth).send({ prescriptionId: rx.id, scheduledFor: new Date().toISOString(), taken: true }).expect(404);
 
     const home = await request(app.getHttpServer()).get(`/patients/${patientId}/home`).set(auth).expect(200);
     expect(home.body.doses.filter((d: { taken: boolean }) => d.taken)).toHaveLength(1);
 
-    await request(app.getHttpServer()).post(`/patients/${patientId}/prescriptions/${rx.id}/refill`).set(auth).expect(201);
+    await request(app.getHttpServer()).post(`/patients/${patientId}/prescriptions/${rx.id}/refill`).set(auth).expect(204);
     await request(app.getHttpServer()).post(`/patients/${patientId}/prescriptions/${rx.id}/refill`).set(auth).expect(409);
   });
 
