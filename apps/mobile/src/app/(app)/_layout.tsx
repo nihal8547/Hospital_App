@@ -1,18 +1,28 @@
-import { Tabs } from 'expo-router';
-import { colors } from '@/components/ui';
-import { t } from '@/lib/i18n';
-import { PatientProvider } from '@/lib/patient';
+import { Stack } from 'expo-router';
+import { ProfileForm } from '@/components/ProfileForm';
+import { ErrorView, Loading, Screen, colors } from '@/components/ui';
+import { useI18n } from '@/lib/i18n';
+import { PatientProvider, usePatient } from '@/lib/patient';
+
+function Gate() {
+  const { patients, isLoading, error } = usePatient();
+  const { t } = useI18n();
+  if (isLoading) return <Screen><Loading /></Screen>;
+  if (error) return <Screen><ErrorView error={error} /></Screen>;
+  if (patients.length === 0) {
+    return (
+      <Screen title={t.createProfile}>
+        <ProfileForm self onDone={() => undefined} />
+      </Screen>
+    );
+  }
+  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }} />;
+}
 
 export default function AppLayout() {
   return (
     <PatientProvider>
-      <Tabs screenOptions={{ tabBarActiveTintColor: colors.primary, headerTitleAlign: 'center' }}>
-        <Tabs.Screen name="index" options={{ title: t.home }} />
-        <Tabs.Screen name="book" options={{ title: t.book, headerShown: false }} />
-        <Tabs.Screen name="results" options={{ title: t.results, headerShown: false }} />
-        <Tabs.Screen name="medicines" options={{ title: t.medicines }} />
-        <Tabs.Screen name="profile-new" options={{ href: null, title: t.createProfile }} />
-      </Tabs>
+      <Gate />
     </PatientProvider>
   );
 }
