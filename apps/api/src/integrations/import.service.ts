@@ -1,8 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type { StaffUserCtx } from '../staff/staff.guard.js';
 import type { NormBatch, NormPatient } from './normalized.js';
+
+/** Who or what started an import. */
+export interface ImportContext {
+  staffId?: string;
+  trigger: 'manual' | 'pull' | 'sync' | 'webhook';
+  connectionId?: string;
+}
 
 export interface ImportResult {
   id: string;
@@ -58,7 +64,7 @@ export class ImportService {
     return { id: created.id, created: true };
   }
 
-  async run(batch: NormBatch, source: string, format: 'FHIR' | 'HL7', staff: StaffUserCtx): Promise<ImportResult> {
+  async run(batch: NormBatch, source: string, format: 'FHIR' | 'HL7', ctx: ImportContext): Promise<ImportResult> {
     const errors = [...batch.errors];
     let patients = 0;
     let reports = 0;
@@ -133,9 +139,9 @@ export class ImportService {
     }
 
     const log = await this.prisma.emrImport.create({
-      data: { source, format, staffId: staff.id, patients, reports, medicines, skipped, errors: errors.slice(0, MAX_ERRORS) },
+      data: { source, format, staffId: ctx.staffId, trigger: ctx.trigger, connectionId: ctx.connectionId, patients, reports, medicines, skipped, errors: errors.slice(0, MAX_ERRORS) },
     });
-    await this.audit.record({ actorId: staff.id, action: 'import', entity: 'EmrImport', entityId: log.id });
+    await this.audit.record({ actorId: ctx.staffId ?? null, action: `import.${ctx.trigger}`, entity: 'EmrImport', entityId: log.id });
     return { id: log.id, patients, reports, medicines, skipped, errors: log.errors };
   }
 }

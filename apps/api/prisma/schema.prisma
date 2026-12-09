@@ -394,7 +394,11 @@ model EmrImport {
   id         String   @id @default(uuid()) @db.Uuid
   source     String
   format     String
-  staffId    String   @db.Uuid
+  /// Staff user who started it; empty for scheduled syncs and inbound webhooks.
+  staffId    String?  @db.Uuid
+  /// "manual", "pull", "sync" or "webhook".
+  trigger    String   @default("manual")
+  connectionId String? @db.Uuid
   patients   Int      @default(0)
   reports    Int      @default(0)
   medicines  Int      @default(0)
@@ -443,4 +447,103 @@ model NotificationOutbox {
 
   @@unique([accountId, dedupeKey])
   @@index([status, notBefore])
+}
+
+enum EmrAuthType {
+  NONE
+  BEARER
+  API_KEY
+  BASIC
+  OAUTH2_CLIENT_CREDENTIALS
+}
+
+enum SyncSchedule {
+  MANUAL
+  HOURLY
+  DAILY
+}
+
+/// Another EMR / HIS / LIS we exchange data with. Set up by an admin in the portal.
+/// Secrets are stored encrypted (AES-256-GCM, key in INTEGRATION_ENCRYPTION_KEY)
+/// and are never returned by the API.
+model EmrConnection {
+  id             String       @id @default(uuid()) @db.Uuid
+  /// Short name used as the import source, e.g. "hmc".
+  slug           String       @unique
+  name           String
+  /// FHIR R4 base URL. Empty when the system only pushes to us by webhook.
+  baseUrl        String?
+  authType       EmrAuthType  @default(NONE)
+  /// Header name for API_KEY auth, e.g. "X-API-Key".
+  authHeader     String?
+  /// Username (BASIC) or client id (OAUTH2).
+  authUser       String?
+  /// Encrypted: token, API key, password or client secret.
+  authSecretEnc  String?
+  tokenUrl       String?
+  scope          String?
+  /// Pull on a schedule: new and changed data since lastSyncAt.
+  syncSchedule   SyncSchedule @default(MANUAL)
+  lastSyncAt     DateTime?
+  syncLockedUntil DateTime?
+  lastSyncStatus String?
+  /// Inbound webhooks: the other system signs requests with this secret (encrypted).
+  inboundEnabled Boolean      @default(false)
+  webhookSecretEnc String?
+  active         Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+}
+
+/// An outside system allowed to read from our API with an API key.
+model ApiClient {
+  id         String    @id @default(uuid()) @db.Uuid
+  name       String
+  /// First characters of the key, shown so staff can tell keys apart.
+  keyPrefix  String    @unique
+  /// SHA-256 of the full key. The key itself is shown once and never stored.
+  keyHash    String    @unique
+  scopes     String[]
+  active     Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+}
+
+/// Outbound webhook: we POST signed event notices to this URL.
+model WebhookSubscription {
+  id         String   @id @default(uuid()) @db.Uuid
+  name       String
+  url        String
+  events     String[]
+  secretEnc  String
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+
+  deliveries WebhookDelivery[]
+}
+
+enum DeliveryStatus {
+  PENDING
+  DELIVERED
+  FAILED
+}
+
+model WebhookDelivery {
+  id             String         @id @default(uuid()) @db.Uuid
+  subscriptionId String         @db.Uuid
+  event          String
+  /// Event notice only: ids and links to our API, never clinical values.
+  payload        Json
+  status         DeliveryStatus @default(PENDING)
+  attempts       Int            @default(0)
+  nextAttemptAt  DateTime       @default(now())
+  leaseUntil     DateTime?
+  responseCode   Int?
+  lastError      String?
+  createdAt      DateTime       @default(now())
+  deliveredAt    DateTime?
+
+  subscription WebhookSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttemptAt])
 }

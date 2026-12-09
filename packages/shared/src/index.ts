@@ -6,3 +6,4 @@ export * from './medicines.js';
 export * from './inbox.js';
 export * from './staff.js';
 export * from './notifications.js';
+export * from './integrations.js';

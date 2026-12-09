@@ -14,6 +14,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { InboxService } from '../inbox/inbox.service.js';
 import { PatientsService } from '../patients/patients.service.js';
 import { PAYMENT_GATEWAY, type PaymentGateway } from '../payments/payment.gateway.js';
+import { WebhooksService } from '../integrations/webhooks.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { appointmentInclude, occupyingSlot, toAppointmentDto, toPractitionerDto, type AppointmentRow } from './mappers.js';
 import { qatarDayRange } from './qatar-time.js';
@@ -46,6 +47,7 @@ export class SchedulingService {
     private readonly patients: PatientsService,
     private readonly inbox: InboxService,
     @Inject(PAYMENT_GATEWAY) private readonly payments: PaymentGateway,
+    private readonly webhooks: WebhooksService,
   ) {}
 
   private async nextFree(practitionerIds: string[], now: Date): Promise<Map<string, Date>> {
@@ -202,6 +204,7 @@ export class SchedulingService {
         patientId: row.patientId,
       });
     }
+    await this.webhooks.emit('appointment.booked', { patientId: row.patientId, appointmentId: row.id });
     return toAppointmentDto(row);
   }
 
@@ -233,6 +236,7 @@ export class SchedulingService {
         patientId: row.patientId,
       });
     }
+    if (appt.status === 'BOOKED') await this.webhooks.emit('appointment.cancelled', { patientId: row.patientId, appointmentId: row.id });
     return toAppointmentDto(row);
   }
 
@@ -278,6 +282,8 @@ export class SchedulingService {
         link: `/appointments/${moved.id}`,
         patientId: moved.patientId,
       });
+      await this.webhooks.emit('appointment.cancelled', { patientId: moved.patientId, appointmentId: appointmentId });
+      await this.webhooks.emit('appointment.booked', { patientId: moved.patientId, appointmentId: moved.id });
       return toAppointmentDto(moved);
     } catch (err) {
       if (isUniqueViolation(err)) throw new ConflictException('Someone just took this slot. Please pick another time.');
