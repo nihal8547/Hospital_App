@@ -45,7 +45,8 @@
         {
           "faceIDPermission": "Unlock your health records with Face ID."
         }
-      ]
+      ],
+      "expo-font"
     ],
     "scheme": "hospitalapp",
     "experiments": {

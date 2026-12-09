@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { ClaimedNotificationDto, NotificationResultInput, WhatsappPreferenceDto } from '@hospital/shared';
 import { AuditService } from '../audit/audit.service.js';
-import { Prisma, type NotificationKind } from '../generated/prisma/client.js';
+import { Prisma, type WhatsappKind } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { firstName, nextSendTime, parseKeyword, renderMessage, toWhatsappNumber, type Lang, type MessageInput } from './messages.js';
 
@@ -88,7 +88,7 @@ export class NotificationsService {
 
   private async enqueue(
     account: Recipient,
-    kind: NotificationKind,
+    kind: WhatsappKind,
     key: string,
     msg: MessageInput,
     notBefore: Date,

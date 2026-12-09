@@ -1,5 +1,7 @@
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
+import { configureHttp } from './http-setup.js';
 
 try {
   process.loadEnvFile('.env');
@@ -8,8 +10,12 @@ try {
 }
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
-  app.enableCors({ origin: process.env['CORS_ORIGINS']?.split(',') ?? false });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bodyParser: false,
+    // Never log request bodies: they carry health data.
+    logger: ['error', 'warn', 'log'],
+  });
+  configureHttp(app);
   app.enableShutdownHooks();
   await app.listen(process.env['PORT'] ?? 3000);
 }

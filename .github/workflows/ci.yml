@@ -40,4 +40,5 @@ jobs:
       - run: pnpm --filter @hospital/api test
       - run: pnpm --filter @hospital/api test:e2e
       - run: pnpm --filter @hospital/mobile typecheck
+      - run: pnpm --filter @hospital/portal lint
       - run: pnpm --filter @hospital/portal build

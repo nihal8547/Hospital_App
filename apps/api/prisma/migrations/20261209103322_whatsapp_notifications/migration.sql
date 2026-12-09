@@ -1,5 +1,5 @@
 -- CreateEnum
-CREATE TYPE "NotificationKind" AS ENUM ('APPOINTMENT_CONFIRMED', 'APPOINTMENT_CANCELLED', 'APPOINTMENT_REMINDER', 'REPORT_READY', 'PRESCRIPTION_READY');
+CREATE TYPE "WhatsappKind" AS ENUM ('APPOINTMENT_CONFIRMED', 'APPOINTMENT_CANCELLED', 'APPOINTMENT_REMINDER', 'REPORT_READY', 'PRESCRIPTION_READY');
 
 -- CreateEnum
 CREATE TYPE "NotificationStatus" AS ENUM ('PENDING', 'SENDING', 'SENT', 'FAILED', 'SKIPPED');
@@ -12,7 +12,7 @@ ADD COLUMN     "whatsappOptOutAt" TIMESTAMP(3);
 CREATE TABLE "NotificationOutbox" (
     "id" UUID NOT NULL,
     "accountId" UUID NOT NULL,
-    "kind" "NotificationKind" NOT NULL,
+    "kind" "WhatsappKind" NOT NULL,
     "dedupeKey" TEXT NOT NULL,
     "text" TEXT NOT NULL,
     "status" "NotificationStatus" NOT NULL DEFAULT 'PENDING',
