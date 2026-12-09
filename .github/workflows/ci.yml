@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: hospital
+          POSTGRES_PASSWORD: hospital
+          POSTGRES_DB: hospital
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U hospital"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://hospital:hospital@localhost:5432/hospital?schema=public
+      JWT_SECRET: ci-only-secret-at-least-32-characters-long
+      OTP_PEPPER: ci-only-pepper
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @hospital/shared build
+      - run: pnpm --filter @hospital/api exec prisma generate
+      - run: pnpm --filter @hospital/api exec prisma migrate deploy
+      - run: pnpm --filter @hospital/api lint
+      - run: pnpm --filter @hospital/api typecheck
+      - run: pnpm --filter @hospital/api test
+      - run: pnpm --filter @hospital/api test:e2e
+      - run: pnpm --filter @hospital/mobile typecheck
+      - run: pnpm --filter @hospital/portal build
