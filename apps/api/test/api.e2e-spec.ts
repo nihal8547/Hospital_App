@@ -28,7 +28,7 @@ describe('Patient API (e2e, needs Postgres)', () => {
       .overrideProvider(SMS_SENDER)
       .useValue(sms)
       .compile();
-    app = moduleRef.createNestApplication<NestExpressApplication>({ bodyParser: false });
+    app = moduleRef.createNestApplication<NestExpressApplication>({ bodyParser: false, rawBody: true });
     configureHttp(app);
     await app.init();
     prisma = app.get(PrismaService);

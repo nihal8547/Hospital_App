@@ -9,6 +9,7 @@ import type {
 import { AuditService } from '../audit/audit.service.js';
 import type { ObservationFlag, Prisma } from '../generated/prisma/client.js';
 import { InboxService } from '../inbox/inbox.service.js';
+import { WebhooksService } from '../integrations/webhooks.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { appointmentInclude, type AppointmentRow } from '../scheduling/mappers.js';
 import { addDays, qatarDayRange, qatarInstant, qatarWeekday } from '../scheduling/qatar-time.js';
@@ -69,6 +70,7 @@ export class StaffService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly inbox: InboxService,
+    private readonly webhooks: WebhooksService,
   ) {}
 
   async appointments(staff: StaffUserCtx, date: string, practitionerId?: string): Promise<StaffAppointmentDto[]> {
@@ -133,6 +135,7 @@ export class StaffService {
       link: `/labs/${r.id}`,
       patientId: r.patientId,
     });
+    await this.webhooks.emit('report.released', { patientId: r.patientId, reportId: r.id });
     return toStaffReport(r);
   }
 

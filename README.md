@@ -28,6 +28,7 @@ Patient care platform for Qatar. Patients book appointments, see lab results and
 - Results waiting for a doctor: review values, add a note, release to the patient (the patient is notified).
 - Add a lab result by hand, patient search, refill approvals, open bookable slots for each doctor.
 - **EMR import** (admin; lab staff can post HL7): upload or paste a FHIR R4 bundle, paste HL7 v2 ORU^R01 lab messages, or pull one patient's record from a connected FHIR server by QID or MRN. Import history shows what came in and what was skipped.
+- **Integrations** (admin): connect other EMRs by API (API key, token, password or OAuth2) with on-demand or scheduled sync, receive their signed webhooks, issue API keys so other systems can read from us (FHIR R4), and send them signed webhooks.
 
 **Backend does the work**: the apps only display what the API returns. Search is debounced, data is cached for a minute, nothing refetches on focus, and each mutation refreshes only what it changed.
 
@@ -62,17 +63,7 @@ Demo staff: `admin@clinic.local`, `saleh@clinic.local` (doctor), `lab@clinic.loc
 
 ### Connecting another EMR
 
-Set `EMR_CONNECTIONS` in `apps/api/.env` to a JSON list of FHIR R4 servers and put each server's token in the env var it names (see `.env.example`). Lab systems can also send HL7 v2 results straight to `POST /staff/integrations/hl7?source=<name>` with a lab user's token.
-
-Mobile app (in another terminal):
-
-```bash
-cd apps/mobile
-cp .env.example .env            # set EXPO_PUBLIC_API_URL to your computer's LAN IP
-pnpm start                      # scan the QR code with Expo Go
-```
-
-Face ID / fingerprint unlock needs a development build (`npx expo run:ios` or `npx eas-cli build --profile development`).
+In the portal, **Integrations** connects other EMR, lab and hospital systems both ways: pull from their FHIR API (on demand or hourly/daily sync), receive their signed webhooks (FHIR or HL7), give them an API key to read from us, and send them signed webhook notices. Set `INTEGRATION_ENCRYPTION_KEY` and `PUBLIC_API_URL` in `apps/api/.env` first. Details: [docs/emr-integrations.md](docs/emr-integrations.md).
 
 ## Tests
 

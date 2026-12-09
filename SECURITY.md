@@ -17,7 +17,7 @@ These are the rules the code follows today, and the work still needed before rea
 - The staff portal calls the API only from its server. The token sits in an httpOnly, SameSite=strict cookie; the browser never sees it. Portal pages send `no-store`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`.
 - Staff screens show only the last 4 digits of a QID. Staff searches and list views are audited.
 - Linking an app account to an existing clinic record needs the QID, date of birth and the phone number on the record to all match; otherwise the patient is sent to the front desk.
-- EMR import: the API only calls EMR servers listed by the operator in `EMR_CONNECTIONS` (https only, no redirects, 15 s timeout, 10 MB limit), so staff cannot make it call other addresses. Tokens stay in server env vars. Imports never overwrite names or move an MRN to another person, are idempotent on the source id, and imported results stay hidden until a doctor releases them.
+- EMR integrations (see docs/emr-integrations.md): secrets for other systems are AES-256-GCM encrypted with `INTEGRATION_ENCRYPTION_KEY` and never returned; our API keys are stored as SHA-256 hashes. Outgoing calls are https only, must resolve to public addresses, follow no redirects, time out after 15 s and stop at 10 MB. Webhooks both ways are HMAC-SHA256 signed with a 5-minute replay window. Only released results leave through the external API, and webhook notices carry ids and links only. Imported results stay hidden until a doctor releases them.
 - Payments are a mock (`MOCK-` references). Production refuses to start a mock charge unless `ALLOW_MOCK_PAYMENTS=true`.
 
 ## Before production
@@ -30,4 +30,5 @@ These are the rules the code follows today, and the work still needed before rea
 - [ ] Add MFA to staff sign-in (or move staff to Keycloak with MFA).
 - [ ] Replace the mock payment gateway with SADAD / QPay; never store card data.
 - [ ] Block screenshots on result screens and add jailbreak/root detection.
+- [ ] Re-check the DNS answer at connect time (pin the resolved IP) to close DNS-rebinding gaps in the outgoing-call guard.
 - [ ] Independent penetration test.

@@ -12,6 +12,8 @@ try {
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bodyParser: false,
+    // Keeps the raw bytes so inbound webhook signatures can be checked.
+    rawBody: true,
     // Never log request bodies: they carry health data.
     logger: ['error', 'warn', 'log'],
   });

@@ -23,6 +23,7 @@ jobs:
       DATABASE_URL: postgresql://hospital:hospital@localhost:5432/hospital?schema=public
       JWT_SECRET: ci-only-secret-at-least-32-characters-long
       OTP_PEPPER: ci-only-pepper
+      INTEGRATION_ENCRYPTION_KEY: Y2ktb25seS1rZXktMzItYnl0ZXMtbG9uZy0xMjM0NTY=
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v4
