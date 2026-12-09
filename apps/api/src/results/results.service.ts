@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import type { ObservationDto, ReportDetailDto, ReportSummaryDto } from '@hospital/shared';
+import type { ObservationDto, ReportDetailDto, ReportSummaryDto, TrendPoint } from '@hospital/shared';
 import { AuditService } from '../audit/audit.service.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import { PatientsService } from '../patients/patients.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
@@ -10,12 +11,36 @@ const visibleToPatient = (now: Date) => ({
   status: { not: 'ENTERED_IN_ERROR' as const },
 });
 
-export interface TrendPoint {
-  reportId: string;
-  issuedAt: string;
-  value: string;
-  unit: string | null;
-  flag: ObservationDto['flag'];
+type ObservationRow = Prisma.ObservationGetPayload<object>;
+type ReportRow = Prisma.DiagnosticReportGetPayload<{ include: { observations: true } }>;
+
+export function toObservationDto(o: ObservationRow): ObservationDto {
+  return {
+    id: o.id,
+    code: o.code,
+    name: o.name,
+    value: o.value,
+    unit: o.unit,
+    referenceLow: o.referenceLow,
+    referenceHigh: o.referenceHigh,
+    flag: o.flag,
+  };
+}
+
+const isAbnormal = (o: ObservationRow) => o.flag !== null && o.flag !== 'NORMAL';
+
+function toSummary(r: ReportRow): ReportSummaryDto {
+  return {
+    id: r.id,
+    title: r.title,
+    category: r.category,
+    issuedAt: r.issuedAt.toISOString(),
+    releasedAt: r.releasedAt!.toISOString(),
+    orderedBy: r.orderedBy,
+    hasPdf: r.pdfObject !== null,
+    abnormalCount: r.observations.filter(isAbnormal).length,
+    observations: r.observations.map(toObservationDto),
+  };
 }
 
 @Injectable()
@@ -30,18 +55,12 @@ export class ResultsService {
     await this.patients.assertAccess(accountId, patientId);
     const rows = await this.prisma.diagnosticReport.findMany({
       where: { patientId, ...visibleToPatient(now) },
+      include: { observations: { orderBy: { name: 'asc' } } },
       orderBy: { issuedAt: 'desc' },
       take: 200,
     });
     await this.audit.record({ actorId: accountId, action: 'list', entity: 'DiagnosticReport', entityId: patientId });
-    return rows.map((r) => ({
-      id: r.id,
-      title: r.title,
-      category: r.category,
-      issuedAt: r.issuedAt.toISOString(),
-      releasedAt: r.releasedAt!.toISOString(),
-      hasPdf: r.pdfObject !== null,
-    }));
+    return rows.map(toSummary);
   }
 
   async detail(accountId: string, patientId: string, reportId: string, now = new Date()): Promise<ReportDetailDto> {
@@ -52,24 +71,7 @@ export class ResultsService {
     });
     if (!r) throw new NotFoundException('Report not found');
     await this.audit.record({ actorId: accountId, action: 'read', entity: 'DiagnosticReport', entityId: r.id });
-    return {
-      id: r.id,
-      title: r.title,
-      category: r.category,
-      issuedAt: r.issuedAt.toISOString(),
-      releasedAt: r.releasedAt!.toISOString(),
-      hasPdf: r.pdfObject !== null,
-      observations: r.observations.map((o) => ({
-        id: o.id,
-        code: o.code,
-        name: o.name,
-        value: o.value,
-        unit: o.unit,
-        referenceLow: o.referenceLow,
-        referenceHigh: o.referenceHigh,
-        flag: o.flag,
-      })),
-    };
+    return { ...toSummary(r), doctorNote: r.doctorNote, releasedBy: r.releasedBy };
   }
 
   /** Past values of one test, oldest first, for the trend chart. */
@@ -88,6 +90,10 @@ export class ResultsService {
       value: o.value,
       unit: o.unit,
       flag: o.flag,
+      referenceLow: o.referenceLow,
+      referenceHigh: o.referenceHigh,
+      doctorNote: o.report.doctorNote,
+      releasedBy: o.report.releasedBy,
     }));
   }
 }
