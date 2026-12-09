@@ -1,16 +1,17 @@
+import type { EmrConnectionDto } from '@hospital/shared';
+import Link from 'next/link';
 import { ActionForm } from '@/components/forms';
 import { ApiError, fmtDateTime, staffApi } from '@/lib/api';
 import { importFhir, importHl7, pullFromEmr } from '../../actions';
 
-interface Connection { id: string; name: string; host: string }
-interface ImportLog { id: string; source: string; format: string; patients: number; reports: number; medicines: number; skipped: number; errors: string[]; createdAt: string }
+interface ImportLog { id: string; source: string; format: string; trigger: string; patients: number; reports: number; medicines: number; skipped: number; errors: string[]; createdAt: string }
 
 export default async function EmrPage() {
   // LAB users may post HL7 but not see connections or history (ADMIN only).
-  let connections: Connection[] | null = null;
+  let connections: EmrConnectionDto[] | null = null;
   let history: ImportLog[] | null = null;
   try {
-    [connections, history] = await Promise.all([staffApi<Connection[]>('/staff/integrations/connections'), staffApi<ImportLog[]>('/staff/integrations/imports')]);
+    [connections, history] = await Promise.all([staffApi<EmrConnectionDto[]>('/staff/integrations/connections'), staffApi<ImportLog[]>('/staff/integrations/imports')]);
   } catch (e) {
     if (!(e instanceof ApiError && e.status === 403)) throw e;
   }
@@ -27,15 +28,15 @@ export default async function EmrPage() {
       {connections ? (
         <div className="card stack">
           <h2>Pull from a connected EMR</h2>
-          {connections.length === 0 ? (
-            <p className="muted" style={{ margin: 0 }}>No EMR is connected yet. Your administrator adds them in the server setting EMR_CONNECTIONS.</p>
+          {connections.filter((c) => c.baseUrl && c.active).length === 0 ? (
+            <p className="muted" style={{ margin: 0 }}>No EMR is connected yet. <Link href="/integrations/connections/new">Connect one</Link>.</p>
           ) : (
             <ActionForm action={pullFromEmr} submit="Pull patient record">
               <div className="row">
                 <label>
                   System
                   <select name="connection">
-                    {connections.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.host})</option>)}
+                    {connections.filter((c) => c.baseUrl && c.active).map((c) => <option key={c.id} value={c.id}>{c.name} ({new URL(c.baseUrl!).host})</option>)}
                   </select>
                 </label>
                 <label>
@@ -80,7 +81,7 @@ export default async function EmrPage() {
                 {history.map((h) => (
                   <tr key={h.id}>
                     <td>{fmtDateTime(h.createdAt)}</td>
-                    <td>{h.source} <span className="badge">{h.format}</span></td>
+                    <td>{h.source} <span className="badge">{h.format}</span> <span className="badge">{h.trigger}</span></td>
                     <td>{h.patients}</td>
                     <td>{h.reports}</td>
                     <td>{h.medicines}</td>

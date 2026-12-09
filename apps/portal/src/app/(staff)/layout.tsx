@@ -9,6 +9,7 @@ const NAV: { href: string; label: string; roles?: StaffRole[] }[] = [
   { href: '/patients', label: 'Patients' },
   { href: '/refills', label: 'Refills', roles: ['DOCTOR'] },
   { href: '/doctors', label: 'Doctors & slots' },
+  { href: '/integrations', label: 'Integrations', roles: [] },
   { href: '/emr', label: 'EMR import', roles: ['LAB'] },
 ];
 

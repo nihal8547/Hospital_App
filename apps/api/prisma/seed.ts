@@ -20,6 +20,10 @@ const DAY = 86_400_000;
 async function wipe() {
   await prisma.$transaction([
     prisma.auditEvent.deleteMany(),
+    prisma.webhookDelivery.deleteMany(),
+    prisma.webhookSubscription.deleteMany(),
+    prisma.apiClient.deleteMany(),
+    prisma.emrConnection.deleteMany(),
     prisma.emrImport.deleteMany(),
     prisma.notification.deleteMany(),
     prisma.refillRequest.deleteMany(),

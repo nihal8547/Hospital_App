@@ -9,6 +9,8 @@ import { ApiError, TOKEN_COOKIE, publicLogin, staffApi } from '@/lib/api';
 export interface ActionState {
   ok?: boolean;
   message?: string;
+  /** A key or secret shown once, right after it is made. */
+  secret?: string;
 }
 
 const fail = (e: unknown): ActionState => ({ ok: false, message: e instanceof ApiError ? e.message : 'Something went wrong.' });
@@ -162,6 +164,141 @@ export async function pullFromEmr(_: ActionState, form: FormData): Promise<Actio
     });
     revalidatePath('/emr');
     return importMessage(r);
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+// ---- Integrations (admin) ----
+
+function connectionBody(form: FormData) {
+  return {
+    slug: str(form, 'slug'),
+    name: str(form, 'name'),
+    baseUrl: str(form, 'baseUrl'),
+    authType: str(form, 'authType') || 'NONE',
+    authHeader: str(form, 'authHeader'),
+    authUser: str(form, 'authUser'),
+    authSecret: String(form.get('authSecret') ?? ''),
+    tokenUrl: str(form, 'tokenUrl'),
+    scope: str(form, 'scope'),
+    syncSchedule: str(form, 'syncSchedule') || 'MANUAL',
+    inboundEnabled: form.get('inboundEnabled') === 'on',
+    active: form.get('active') !== null ? form.get('active') === 'on' : true,
+  };
+}
+
+export async function saveConnection(id: string | null, _: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    if (id) {
+      await staffApi(`/staff/integrations/connections/${id}`, { method: 'PUT', body: connectionBody(form) });
+      revalidatePath('/integrations');
+      return { ok: true, message: 'Saved.' };
+    }
+    const r = await staffApi<{ webhookSecret: string | null }>('/staff/integrations/connections', { method: 'POST', body: connectionBody(form) });
+    revalidatePath('/integrations');
+    return r.webhookSecret
+      ? { ok: true, message: 'Saved. Give this signing secret to the other system now; it is not shown again.', secret: r.webhookSecret }
+      : { ok: true, message: 'Saved.' };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function deleteConnection(id: string): Promise<ActionState> {
+  try {
+    await staffApi(`/staff/integrations/connections/${id}`, { method: 'DELETE' });
+  } catch (e) {
+    return fail(e);
+  }
+  revalidatePath('/integrations');
+  redirect('/integrations');
+}
+
+export async function testConnection(id: string): Promise<ActionState> {
+  try {
+    const r = await staffApi<{ ok: boolean; message: string }>(`/staff/integrations/connections/${id}/test`, { method: 'POST' });
+    return { ok: r.ok, message: r.message };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function syncConnection(id: string): Promise<ActionState> {
+  try {
+    const r = await staffApi<ImportResult & { busy?: boolean }>(`/staff/integrations/connections/${id}/sync`, { method: 'POST' });
+    revalidatePath('/integrations');
+    return r.busy ? { ok: false, message: 'A sync is already running.' } : importMessage(r);
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function rotateWebhookSecret(id: string): Promise<ActionState> {
+  try {
+    const r = await staffApi<{ secret: string }>(`/staff/integrations/connections/${id}/webhook-secret`, { method: 'POST' });
+    revalidatePath('/integrations');
+    return { ok: true, message: 'New signing secret. The old one no longer works.', secret: r.secret };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function createApiClient(_: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    const r = await staffApi<{ secret: string }>('/staff/integrations/api-clients', { method: 'POST', body: { name: str(form, 'name'), scopes: form.getAll('scopes').map(String) } });
+    revalidatePath('/integrations');
+    return { ok: true, message: 'API key made. Copy it now; it is not shown again.', secret: r.secret };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function revokeApiClient(id: string): Promise<ActionState> {
+  try {
+    await staffApi(`/staff/integrations/api-clients/${id}/revoke`, { method: 'POST' });
+    revalidatePath('/integrations');
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function createWebhook(_: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    const r = await staffApi<{ secret: string }>('/staff/integrations/webhooks', { method: 'POST', body: { name: str(form, 'name'), url: str(form, 'url'), events: form.getAll('events').map(String) } });
+    revalidatePath('/integrations');
+    return { ok: true, message: 'Webhook added. Give this signing secret to the receiver now; it is not shown again.', secret: r.secret };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function testWebhook(id: string): Promise<ActionState> {
+  try {
+    const r = await staffApi<{ delivered: boolean }>(`/staff/integrations/webhooks/${id}/test`, { method: 'POST' });
+    revalidatePath('/integrations');
+    return r.delivered ? { ok: true, message: 'Delivered.' } : { ok: false, message: 'Not delivered; see the log.' };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function setWebhookActive(id: string, active: boolean): Promise<ActionState> {
+  try {
+    await staffApi(`/staff/integrations/webhooks/${id}/active`, { method: 'PUT', body: { active } });
+    revalidatePath('/integrations');
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function deleteWebhook(id: string): Promise<ActionState> {
+  try {
+    await staffApi(`/staff/integrations/webhooks/${id}`, { method: 'DELETE' });
+    revalidatePath('/integrations');
+    return { ok: true };
   } catch (e) {
     return fail(e);
   }

@@ -25,29 +25,53 @@ export function ActionForm({
         <button className="btn" disabled={pending}>{pending ? 'Working…' : submit}</button>
         {state.message ? <span className={state.ok ? 'note ok' : 'note err'}>{state.message}</span> : null}
       </div>
+      {state.secret ? <SecretBox secret={state.secret} /> : null}
     </form>
   );
 }
 
 /** A single button calling a server action, e.g. "Check in". */
-export function ActionButton({ action, label, tone }: { action: () => Promise<ActionState>; label: string; tone?: 'ghost' | 'danger' }) {
+export function ActionButton({ action, label, tone, confirm }: { action: () => Promise<ActionState>; label: string; tone?: 'ghost' | 'danger'; confirm?: string }) {
   const [pending, start] = useTransition();
-  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [secret, setSecret] = useState<string | null>(null);
   return (
     <span className="inline">
       <button
         className={`btn small ${tone ?? ''}`}
         disabled={pending}
-        onClick={() =>
+        onClick={() => {
+          if (confirm && !window.confirm(confirm)) return;
           start(async () => {
             const r = await action();
-            setError(r.ok === false ? (r.message ?? 'Failed') : null);
-          })
-        }
+            setNote(r.message ? { ok: r.ok !== false, text: r.message } : r.ok === false ? { ok: false, text: 'Failed' } : null);
+            setSecret(r.secret ?? null);
+          });
+        }}
       >
         {pending ? '…' : label}
       </button>
-      {error ? <span className="note err">{error}</span> : null}
+      {note ? <span className={note.ok ? 'note ok' : 'note err'}>{note.text}</span> : null}
+      {secret ? <SecretBox secret={secret} /> : null}
     </span>
+  );
+}
+
+/** Shows a just-made key or secret once, with a copy button. */
+export function SecretBox({ secret }: { secret: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="secret">
+      <code>{secret}</code>
+      <button
+        type="button"
+        className="btn small ghost"
+        onClick={() => {
+          void navigator.clipboard.writeText(secret).then(() => setCopied(true));
+        }}
+      >
+        {copied ? 'Copied' : 'Copy'}
+      </button>
+    </div>
   );
 }
