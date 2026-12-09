@@ -1,0 +1,252 @@
+// Data model for the patient care app. Clinical tables mirror FHIR R4 resources
+// (named in the comment above each model) so lab and HIS integrations map cleanly.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Gender {
+  MALE
+  FEMALE
+}
+
+enum Relationship {
+  SELF
+  CHILD
+  SPOUSE
+  PARENT
+  OTHER
+}
+
+enum AppointmentStatus {
+  HELD
+  BOOKED
+  CANCELLED
+  COMPLETED
+  NO_SHOW
+}
+
+enum PaymentMethod {
+  PAY_AT_CLINIC
+  ONLINE
+  INSURANCE
+}
+
+enum ReportCategory {
+  LAB
+  RADIOLOGY
+  OTHER
+}
+
+enum ReportStatus {
+  PRELIMINARY
+  FINAL
+  ENTERED_IN_ERROR
+}
+
+enum ObservationFlag {
+  LOW
+  NORMAL
+  HIGH
+  CRITICAL
+}
+
+/// The login: one per mobile number. Manages one or more patients (self + family).
+model Account {
+  id        String   @id @default(uuid()) @db.Uuid
+  phone     String   @unique
+  language  String   @default("ar")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  patients PatientLink[]
+}
+
+/// One-time passcodes for login. Only a hash of the code is stored.
+model OtpChallenge {
+  id         String   @id @default(uuid()) @db.Uuid
+  phone      String
+  codeHash   String
+  expiresAt  DateTime
+  attempts   Int      @default(0)
+  consumedAt DateTime?
+  createdAt  DateTime @default(now())
+
+  @@index([phone, createdAt])
+}
+
+/// FHIR: Patient
+model Patient {
+  id          String   @id @default(uuid()) @db.Uuid
+  mrn         String?  @unique
+  /// Qatar ID. Encrypt at the column level before production (see SECURITY.md).
+  qid         String?  @unique
+  fullNameEn  String
+  fullNameAr  String?
+  dateOfBirth DateTime @db.Date
+  gender      Gender
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  links         PatientLink[]
+  appointments  Appointment[]
+  reports       DiagnosticReport[]
+  prescriptions Prescription[]
+}
+
+/// FHIR: RelatedPerson. Which account may act for which patient.
+model PatientLink {
+  accountId    String       @db.Uuid
+  patientId    String       @db.Uuid
+  relationship Relationship
+  consentAt    DateTime     @default(now())
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@id([accountId, patientId])
+}
+
+/// FHIR: Organization / Location
+model Branch {
+  id        String  @id @default(uuid()) @db.Uuid
+  nameEn    String
+  nameAr    String?
+  address   String?
+  latitude  Float?
+  longitude Float?
+
+  practitioners Practitioner[]
+  slots         Slot[]
+}
+
+/// FHIR: Practitioner + PractitionerRole
+model Practitioner {
+  id            String   @id @default(uuid()) @db.Uuid
+  /// MOPH Department of Healthcare Professions license number.
+  licenseNumber String   @unique
+  nameEn        String
+  nameAr        String?
+  specialty     String
+  languages     String[]
+  gender        Gender
+  branchId      String   @db.Uuid
+  active        Boolean  @default(true)
+
+  branch Branch @relation(fields: [branchId], references: [id])
+  slots  Slot[]
+
+  @@index([specialty])
+}
+
+/// FHIR: Slot. A bookable block of a practitioner's time.
+model Slot {
+  id             String   @id @default(uuid()) @db.Uuid
+  practitionerId String   @db.Uuid
+  branchId       String   @db.Uuid
+  startsAt       DateTime
+  endsAt         DateTime
+
+  practitioner Practitioner @relation(fields: [practitionerId], references: [id])
+  branch       Branch       @relation(fields: [branchId], references: [id])
+  appointments Appointment[]
+
+  @@unique([practitionerId, startsAt])
+  @@index([branchId, startsAt])
+}
+
+/// FHIR: Appointment. At most one active (HELD or BOOKED) appointment per slot,
+/// enforced by a partial unique index in the migration.
+model Appointment {
+  id            String            @id @default(uuid()) @db.Uuid
+  slotId        String            @db.Uuid
+  patientId     String            @db.Uuid
+  bookedById    String            @db.Uuid
+  status        AppointmentStatus
+  holdExpiresAt DateTime?
+  reason        String?
+  paymentMethod PaymentMethod?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  cancelledAt   DateTime?
+
+  slot    Slot    @relation(fields: [slotId], references: [id])
+  patient Patient @relation(fields: [patientId], references: [id])
+
+  @@index([patientId, status])
+  @@index([slotId, status])
+}
+
+/// FHIR: DiagnosticReport. Patients see a report only after releasedAt is set.
+model DiagnosticReport {
+  id          String         @id @default(uuid()) @db.Uuid
+  patientId   String         @db.Uuid
+  title       String
+  category    ReportCategory
+  status      ReportStatus   @default(FINAL)
+  issuedAt    DateTime
+  releasedAt  DateTime?
+  releasedBy  String?
+  pdfObject   String?
+  sourceMsgId String?        @unique
+
+  patient      Patient       @relation(fields: [patientId], references: [id])
+  observations Observation[]
+
+  @@index([patientId, releasedAt])
+}
+
+/// FHIR: Observation (one lab value).
+model Observation {
+  id            String           @id @default(uuid()) @db.Uuid
+  reportId      String           @db.Uuid
+  /// LOINC code where known.
+  code          String
+  name          String
+  value         String
+  unit          String?
+  referenceLow  Float?
+  referenceHigh Float?
+  flag          ObservationFlag?
+
+  report DiagnosticReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+}
+
+/// FHIR: MedicationRequest
+model Prescription {
+  id           String    @id @default(uuid()) @db.Uuid
+  patientId    String    @db.Uuid
+  drugName     String
+  drugCode     String?
+  dose         String
+  frequency    String
+  durationDays Int?
+  instructions String?
+  prescribedBy String
+  prescribedAt DateTime
+  endsAt       DateTime?
+
+  patient Patient @relation(fields: [patientId], references: [id])
+
+  @@index([patientId, prescribedAt])
+}
+
+/// FHIR: AuditEvent. Every read or change of clinical data.
+model AuditEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?
+  action     String
+  entity     String
+  entityId   String?
+  ip         String?
+  userAgent  String?
+  at         DateTime @default(now())
+
+  @@index([entity, entityId])
+  @@index([actorId, at])
+}
