@@ -12,6 +12,13 @@ These are the rules the code follows today, and the work still needed before rea
 - Request bodies and queries are validated with Zod; global rate limit of 120 requests per minute per client, 10 per minute on login.
 - The mobile app keeps health data in memory only (no persisted query cache), and Android backups are off.
 - No third-party analytics or telemetry SDKs.
+- API answers carry `Cache-Control: no-store`, security headers come from helmet, and `X-Powered-By` is off.
+- Staff sign in with email and password (scrypt hashes). Staff tokens (8 hours) are checked against the database on every request, so a deactivated user is locked out at once. Each staff route lists the roles allowed; failed logins are audited and limited to 5 per minute.
+- The staff portal calls the API only from its server. The token sits in an httpOnly, SameSite=strict cookie; the browser never sees it. Portal pages send `no-store`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`.
+- Staff screens show only the last 4 digits of a QID. Staff searches and list views are audited.
+- Linking an app account to an existing clinic record needs the QID, date of birth and the phone number on the record to all match; otherwise the patient is sent to the front desk.
+- EMR import: the API only calls EMR servers listed by the operator in `EMR_CONNECTIONS` (https only, no redirects, 15 s timeout, 10 MB limit), so staff cannot make it call other addresses. Tokens stay in server env vars. Imports never overwrite names or move an MRN to another person, are idempotent on the source id, and imported results stay hidden until a doctor releases them.
+- Payments are a mock (`MOCK-` references). Production refuses to start a mock charge unless `ALLOW_MOCK_PAYMENTS=true`.
 
 ## Before production
 
@@ -20,6 +27,7 @@ These are the rules the code follows today, and the work still needed before rea
 - [ ] Encrypt QID and phone numbers at the column level with keys in Cloud KMS.
 - [ ] Replace the console SMS sender with an approved Qatar SMS provider.
 - [ ] Add refresh tokens and token revocation, or move patient login to Keycloak.
-- [ ] Staff sign-in with MFA and role-based access for the portal.
+- [ ] Add MFA to staff sign-in (or move staff to Keycloak with MFA).
+- [ ] Replace the mock payment gateway with SADAD / QPay; never store card data.
 - [ ] Block screenshots on result screens and add jailbreak/root detection.
 - [ ] Independent penetration test.

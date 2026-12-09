@@ -1,7 +1,7 @@
 import { Controller, Get, Param, ParseUUIDPipe, UseGuards } from '@nestjs/common';
-import type { ReportDetailDto, ReportSummaryDto } from '@hospital/shared';
+import type { ReportDetailDto, ReportSummaryDto, TrendPoint } from '@hospital/shared';
 import { AuthGuard, CurrentUser, type AuthUser } from '../auth/auth.guard.js';
-import { ResultsService, type TrendPoint } from './results.service.js';
+import { ResultsService } from './results.service.js';
 
 @Controller('patients/:patientId')
 @UseGuards(AuthGuard)

@@ -17,9 +17,25 @@ export interface ReportSummaryDto {
   category: 'LAB' | 'RADIOLOGY' | 'OTHER';
   issuedAt: string;
   releasedAt: string;
+  orderedBy: string | null;
   hasPdf: boolean;
+  abnormalCount: number;
+  observations: ObservationDto[];
 }
 
 export interface ReportDetailDto extends ReportSummaryDto {
-  observations: ObservationDto[];
+  doctorNote: string | null;
+  releasedBy: string | null;
+}
+
+export interface TrendPoint {
+  reportId: string;
+  issuedAt: string;
+  value: string;
+  unit: string | null;
+  flag: ObservationFlag | null;
+  referenceLow: number | null;
+  referenceHigh: number | null;
+  doctorNote: string | null;
+  releasedBy: string | null;
 }

@@ -33,8 +33,43 @@ enum AppointmentStatus {
 
 enum PaymentMethod {
   PAY_AT_CLINIC
-  ONLINE
   INSURANCE
+  APPLE_PAY
+  QATAR_DEBIT
+  CARD
+}
+
+enum PaymentStatus {
+  NOT_REQUIRED
+  UNPAID
+  PAID
+  REFUNDED
+}
+
+enum VisitType {
+  IN_CLINIC
+  VIDEO
+}
+
+enum RefillStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+}
+
+enum NotificationKind {
+  APPOINTMENT
+  RESULT
+  MEDICINE
+  PAYMENT
+}
+
+enum StaffRole {
+  ADMIN
+  DOCTOR
+  NURSE
+  FRONT_DESK
+  LAB
 }
 
 enum ReportCategory {
@@ -64,7 +99,8 @@ model Account {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  patients PatientLink[]
+  patients      PatientLink[]
+  notifications Notification[]
 }
 
 /// One-time passcodes for login. Only a hash of the code is stored.
@@ -93,10 +129,17 @@ model Patient {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  bloodGroup  String?
+  allergies   String?
+  /// Contact number from the clinic's records (EMR). Used to confirm a patient
+  /// before an app account is linked to an existing record.
+  phone       String?
+
   links         PatientLink[]
   appointments  Appointment[]
   reports       DiagnosticReport[]
   prescriptions Prescription[]
+  doseLogs      DoseLog[]
 }
 
 /// FHIR: RelatedPerson. Which account may act for which patient.
@@ -117,6 +160,8 @@ model Branch {
   id        String  @id @default(uuid()) @db.Uuid
   nameEn    String
   nameAr    String?
+  /// Neighbourhood shown in lists, e.g. West Bay.
+  area      String?
   address   String?
   latitude  Float?
   longitude Float?
@@ -133,13 +178,23 @@ model Practitioner {
   nameEn        String
   nameAr        String?
   specialty     String
+  /// Job title, e.g. Consultant Cardiologist.
+  title         String   @default("")
   languages     String[]
   gender        Gender
   branchId      String   @db.Uuid
+  yearsExperience Int    @default(0)
+  feeQar        Int      @default(0)
+  rating        Float?
+  reviewCount   Int      @default(0)
+  bio           String?
+  offersVideo   Boolean  @default(false)
+  slotMinutes   Int      @default(20)
   active        Boolean  @default(true)
 
   branch Branch @relation(fields: [branchId], references: [id])
   slots  Slot[]
+  staff  StaffUser[]
 
   @@index([specialty])
 }
@@ -168,11 +223,17 @@ model Appointment {
   patientId     String            @db.Uuid
   bookedById    String            @db.Uuid
   status        AppointmentStatus
+  visitType     VisitType         @default(IN_CLINIC)
   holdExpiresAt DateTime?
   reason        String?
+  bookingRef    String?           @unique
+  amountQar     Int?
   paymentMethod PaymentMethod?
+  paymentStatus PaymentStatus     @default(UNPAID)
+  paymentRef    String?
   createdAt     DateTime          @default(now())
   updatedAt     DateTime          @updatedAt
+  checkedInAt   DateTime?
   cancelledAt   DateTime?
 
   slot    Slot    @relation(fields: [slotId], references: [id])
@@ -192,6 +253,9 @@ model DiagnosticReport {
   issuedAt    DateTime
   releasedAt  DateTime?
   releasedBy  String?
+  orderedBy   String?
+  /// Doctor's note to the patient, written when releasing the report.
+  doctorNote  String?
   pdfObject   String?
   sourceMsgId String?        @unique
 
@@ -230,8 +294,15 @@ model Prescription {
   prescribedBy String
   prescribedAt DateTime
   endsAt       DateTime?
+  /// Local Qatar times of day for each dose, e.g. ["08:00", "20:00"].
+  doseTimes    String[]
+  refillsLeft  Int       @default(0)
+  /// "<emr>:<MedicationRequest id>" when imported from another EMR.
+  sourceId     String?   @unique
 
-  patient Patient @relation(fields: [patientId], references: [id])
+  patient  Patient         @relation(fields: [patientId], references: [id])
+  doseLogs DoseLog[]
+  refills  RefillRequest[]
 
   @@index([patientId, prescribedAt])
 }
@@ -249,4 +320,80 @@ model AuditEvent {
 
   @@index([entity, entityId])
   @@index([actorId, at])
+}
+
+/// One dose the patient marked as taken. FHIR: MedicationAdministration (self-reported).
+model DoseLog {
+  id             String   @id @default(uuid()) @db.Uuid
+  prescriptionId String   @db.Uuid
+  patientId      String   @db.Uuid
+  /// The scheduled dose time (UTC instant of the Qatar local time).
+  scheduledFor   DateTime
+  takenAt        DateTime @default(now())
+
+  prescription Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  patient      Patient      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@unique([prescriptionId, scheduledFor])
+}
+
+model RefillRequest {
+  id             String       @id @default(uuid()) @db.Uuid
+  prescriptionId String       @db.Uuid
+  requestedById  String       @db.Uuid
+  status         RefillStatus @default(REQUESTED)
+  decidedBy      String?
+  createdAt      DateTime     @default(now())
+  decidedAt      DateTime?
+
+  prescription Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+}
+
+/// In-app notifications. Push messages (later) carry no health details.
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  accountId String           @db.Uuid
+  patientId String?          @db.Uuid
+  kind      NotificationKind
+  title     String
+  body      String
+  /// App route to open, e.g. /labs/<id>.
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, createdAt])
+}
+
+/// Clinic staff who sign in to the portal.
+model StaffUser {
+  id             String    @id @default(uuid()) @db.Uuid
+  email          String    @unique
+  name           String
+  role           StaffRole
+  passwordHash   String
+  practitionerId String?   @db.Uuid
+  active         Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  lastLoginAt    DateTime?
+
+  practitioner Practitioner? @relation(fields: [practitionerId], references: [id])
+}
+
+/// Log of imports from other EMR systems (FHIR or HL7 v2).
+model EmrImport {
+  id         String   @id @default(uuid()) @db.Uuid
+  source     String
+  format     String
+  staffId    String   @db.Uuid
+  patients   Int      @default(0)
+  reports    Int      @default(0)
+  medicines  Int      @default(0)
+  skipped    Int      @default(0)
+  errors     String[]
+  createdAt  DateTime @default(now())
 }
