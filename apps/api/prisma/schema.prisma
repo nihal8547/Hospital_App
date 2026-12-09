@@ -96,11 +96,16 @@ model Account {
   id        String   @id @default(uuid()) @db.Uuid
   phone     String   @unique
   language  String   @default("ar")
+  /// WhatsApp consent (PDPPL): set when the user turns WhatsApp messages on in the app or replies START.
+  whatsappOptInAt  DateTime?
+  /// Set when the user turns WhatsApp off or replies STOP. Wins over an older opt-in.
+  whatsappOptOutAt DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   patients      PatientLink[]
-  notifications Notification[]
+  notifications  Notification[]
+  whatsappOutbox NotificationOutbox[]
 }
 
 /// One-time passcodes for login. Only a hash of the code is stored.
@@ -396,4 +401,46 @@ model EmrImport {
   skipped    Int      @default(0)
   errors     String[]
   createdAt  DateTime @default(now())
+}
+
+enum WhatsappKind {
+  APPOINTMENT_CONFIRMED
+  APPOINTMENT_CANCELLED
+  APPOINTMENT_REMINDER
+  REPORT_READY
+  PRESCRIPTION_READY
+}
+
+enum NotificationStatus {
+  PENDING
+  SENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+/// Outgoing WhatsApp messages. n8n claims due rows, sends them through Evolution API
+/// and reports the result back. Text holds no clinical detail (no test names,
+/// values, drug names or specialty): only that something is ready, with a link
+/// that opens behind login.
+model NotificationOutbox {
+  id          String             @id @default(uuid()) @db.Uuid
+  accountId   String             @db.Uuid
+  kind        WhatsappKind
+  /// One message per event per account, e.g. "REPORT_READY:<reportId>".
+  dedupeKey   String
+  text        String
+  status      NotificationStatus @default(PENDING)
+  attempts    Int                @default(0)
+  notBefore   DateTime           @default(now())
+  leaseUntil  DateTime?
+  providerId  String?
+  lastError   String?
+  createdAt   DateTime           @default(now())
+  sentAt      DateTime?
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, dedupeKey])
+  @@index([status, notBefore])
 }

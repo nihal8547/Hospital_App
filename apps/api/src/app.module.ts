@@ -4,6 +4,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller.js';
 import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
+import { NotificationsModule } from './notifications/notifications.module.js';
 import { PatientsModule } from './patients/patients.module.js';
 import { MedicinesModule } from './medicines/medicines.module.js';
 import { HomeModule } from './home/home.module.js';
@@ -34,6 +35,7 @@ import { StaffModule } from './staff/staff.module.js';
     StaffModule,
     HomeModule,
     IntegrationsModule,
+    NotificationsModule,
   ],
   controllers: [AppController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
