@@ -2,8 +2,8 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Hospital App: staff portal',
-  description: 'Schedules, check-in and result release for clinic staff.',
+  title: 'Care: staff portal',
+  description: 'Schedules, check-in, results and EMR import for clinic staff.',
   robots: { index: false, follow: false },
 };
 

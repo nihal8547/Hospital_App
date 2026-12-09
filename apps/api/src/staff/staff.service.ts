@@ -22,7 +22,7 @@ function toStaffAppointment(a: AppointmentRow): StaffAppointmentDto {
     status: a.status,
     visitType: a.visitType,
     startsAt: a.slot.startsAt.toISOString(),
-    patient: { id: a.patient.id, fullNameEn: a.patient.fullNameEn, mrn: a.patient.mrn, qid: a.patient.qid },
+    patient: { id: a.patient.id, fullNameEn: a.patient.fullNameEn, mrn: a.patient.mrn, qid: a.patient.qid ? `*******${a.patient.qid.slice(-4)}` : null },
     practitioner: { id: a.slot.practitioner.id, nameEn: a.slot.practitioner.nameEn },
     branch: { nameEn: a.slot.branch.nameEn },
     reason: a.reason,
@@ -189,7 +189,8 @@ export class StaffService {
       dateOfBirth: p.dateOfBirth.toISOString().slice(0, 10),
       gender: p.gender,
       mrn: p.mrn,
-      qid: p.qid,
+      // Only the last 4 digits leave the API; staff match on the full QID through search.
+      qid: p.qid ? `*******${p.qid.slice(-4)}` : null,
     }));
   }
 
